@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Canvassing Map</title>
+<meta name="theme-color" content="#0F1E33">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #FAF8F4;
+  --card: #FFFFFF;
+  --field: #F7F3EC;
+  --line: #E6DFD4;
+  --line-strong: #D6CDBF;
+  --ink: #1B1A1F;
+  --ink2: #55505A;
+  --ink3: #6C6570;
+  --primary: #0F1E33;
+  --primary-hover: #1C3252;
+  --sh-card: 0 2px 8px rgba(40,30,20,.10), 0 0 0 1px rgba(40,30,20,.08);
+  --sh-lift: 0 4px 14px rgba(40,30,20,.12), 0 16px 40px rgba(40,30,20,.16);
+  --serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body, #map { height: 100%; margin: 0; font-family: var(--sans); color: var(--ink); background: var(--paper); }
+
+/* Top search + filter chrome */
+.top-chrome {
+  position: fixed; z-index: 10; top: 10px; left: 12px; right: 12px;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.top-row { display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+.search-bar {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+  padding: 5px 6px 5px 12px; border-radius: 13px;
+  background: rgba(255,255,255,.97); box-shadow: var(--sh-card);
+  border: 1px solid var(--line-strong);
+}
+.search-bar input {
+  min-width: 0; flex: 1; border: 0; outline: 0; padding: 7px 4px;
+  font-size: 16px; color: var(--ink); background: transparent;
+}
+.search-bar input::placeholder { color: var(--ink3); }
+.search-bar button {
+  border: 0; background: var(--primary); color: #fff; font-weight: 600;
+  font-size: 13px; padding: 9px 14px; border-radius: 9px; cursor: pointer;
+}
+.menu-btn {
+  flex: none; width: 46px; height: 46px; border-radius: 50%;
+  border: 1px solid var(--line-strong); background: rgba(255,255,255,.97);
+  box-shadow: var(--sh-card); font-size: 19px; color: var(--primary);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+
+/* Horizontally scrollable DAAS-style filter pills */
+.filter-strip {
+  display: flex; gap: 6px; overflow-x: auto; flex-wrap: nowrap;
+  padding: 2px 2px 4px; scrollbar-width: none; pointer-events: auto;
+}
+.filter-strip::-webkit-scrollbar { display: none; }
+.pill {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: rgba(255,255,255,.96); color: var(--ink);
+  border: 1px solid var(--line-strong); box-shadow: 0 1px 4px rgba(40,30,20,.08);
+  cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, border-color .15s;
+}
+.pill.dashed { border-style: dashed; color: var(--ink2); }
+.pill.active {
+  background: var(--primary); color: #fff; border-color: var(--primary);
+}
+.pill .dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+}
+
+/* Suggestions dropdown */
+.suggestions {
+  position: fixed; z-index: 20; top: 64px; left: 12px; right: 66px;
+  max-width: 420px; max-height: 45vh; overflow-y: auto;
+  border-radius: 13px; background: #fff; box-shadow: var(--sh-lift);
+  border: 1px solid var(--line);
+}
+.suggestions:empty { display: none; }
+.suggestions button {
+  display: block; width: 100%; padding: 11px 14px; border: 0;
+  border-bottom: 1px solid var(--line); background: #fff; color: var(--ink);
+  text-align: left; font-size: 14px; cursor: pointer;
+}
+.suggestions button:last-child { border-bottom: 0; }
+.suggestions small { display: block; margin-top: 2px; color: var(--ink3); font-size: 12px; }
+
+/* Locate button & toast */
+.locate {
+  position: fixed; z-index: 9; right: 14px; bottom: calc(24px + env(safe-area-inset-bottom));
+  width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line-strong);
+  background: #fff; color: var(--primary); font-size: 0; box-shadow: var(--sh-card);
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.locate:after { content: '⌖'; font-size: 26px; line-height: 1; }
+.locate:disabled { opacity: .45; }
+.toast {
+  position: fixed; z-index: 15; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom));
+  transform: translateX(-50%); max-width: 84%; padding: 9px 14px; border-radius: 999px;
+  background: var(--primary); color: #fff; font-size: 13px; font-weight: 500;
+  text-align: center; box-shadow: var(--sh-lift); pointer-events: none;
+}
+.toast:empty { display: none; }
+
+/* Menu Panel */
+.menu-panel {
+  position: fixed; z-index: 30; top: 64px; right: 12px; width: 280px;
+  max-width: calc(100% - 24px); max-height: 78dvh; overflow-y: auto;
+  border-radius: 16px; background: #fff; box-shadow: var(--sh-lift);
+  border: 1px solid var(--line); padding: 16px;
+}
+.menu-panel[hidden] { display: none; }
+.menu-panel h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink3); }
+.menu-panel p { margin: 6px 0; font-size: 12px; color: var(--ink2); line-height: 1.45; }
+.menu-panel button {
+  width: 100%; border: 0; border-radius: 10px; padding: 10px 12px;
+  font-weight: 600; font-size: 13px; margin-top: 7px; cursor: pointer;
+}
+.menu-panel .download { background: var(--primary); color: #fff; }
+.menu-panel .clear {
+  background: transparent; color: var(--ink3); font-weight: 500;
+  font-size: 12px; text-decoration: underline; padding: 6px;
+}
+.menu-panel .toggle {
+  background: #FFF7ED; color: #9A3412; border: 1px solid #FDBA74;
+}
+.menu-panel .toggle.on { background: #EA580C; color: #fff; border-color: #EA580C; }
+.menu-panel .toggle.gray {
+  background: var(--field); color: var(--ink); border: 1px solid var(--line-strong);
+}
+.menu-panel .toggle.gray.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.menu-panel .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.menu-panel .btn-sec {
+  background: var(--field); color: var(--ink); border: 1px solid var(--line-strong);
+  font-size: 12px; padding: 8px;
+}
+.menu-panel a { color: #0F766E; }
+.menu-panel hr { border: 0; border-top: 1px solid var(--line); margin: 13px 0; }
+.menu-close {
+  position: absolute; top: 10px; right: 10px; width: 28px; height: 28px;
+  border-radius: 8px; border: 1px solid var(--line); background: #fff;
+  font-size: 14px; color: var(--ink2); cursor: pointer;
+}
+
+/* DAAS-Style Bottom Sheet House Card */
+.sheet-wrap {
+  position: fixed; z-index: 25; left: 0; right: 0; bottom: 0;
+  pointer-events: none; display: flex; justify-content: center;
+}
+.sheet-wrap[hidden] { display: none; }
+.sheet {
+  pointer-events: auto; width: 100%; max-height: 80dvh; overflow-y: auto;
+  background: var(--card); border-radius: 18px 18px 0 0;
+  box-shadow: 0 -4px 28px rgba(15,30,51,.18), 0 0 0 1px rgba(40,30,20,.08);
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+  animation: sheetUp .2s ease-out;
+}
+@keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.sheet-grab {
+  width: 38px; height: 4px; border-radius: 3px; background: var(--line-strong);
+  margin: 10px auto 8px;
+}
+.sh-head {
+  display: flex; align-items: flex-start; gap: 10px; padding-bottom: 10px;
+}
+.sh-head-main { flex: 1; min-width: 0; }
+.sh-name {
+  margin: 0; font-family: var(--serif); font-size: 23px; font-weight: 600;
+  line-height: 1.15; color: var(--ink); overflow-wrap: anywhere;
+}
+.sh-tag {
+  display: inline-block; vertical-align: middle; margin-left: 6px;
+  background: var(--field); color: var(--ink2); border: 1px solid var(--line);
+  border-radius: 6px; padding: 1px 6px; font-family: var(--sans);
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+}
+.sh-addr { margin: 4px 0 0; font-size: 13px; color: var(--ink3); line-height: 1.35; }
+.sh-close {
+  flex: none; width: 32px; height: 32px; border-radius: 9px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink2);
+  font-size: 16px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+
+/* Status badges row */
+.sh-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; }
+.band-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 700;
+}
+.band-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+.new-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px;
+  border-radius: 999px; background: #EA580C; color: #fff;
+  font-size: 11px; font-weight: 700;
+}
+.edit-btn {
+  margin-left: auto; border: 1px solid var(--line-strong); background: #fff;
+  color: var(--ink2); border-radius: 999px; padding: 4px 10px;
+  font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.sh-editor {
+  background: var(--paper); border: 1px solid var(--line-strong); border-radius: 12px;
+  padding: 10px 12px; margin: 0 0 12px;
+}
+.sh-editor-label {
+  font-size: 11px; font-weight: 700; color: var(--ink2); margin: 0 0 6px;
+}
+.sh-color-grid {
+  display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px;
+}
+.color-opt {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px;
+  border-radius: 999px; border: 1px solid var(--line-strong); background: #fff;
+  font-size: 11px; font-weight: 600; color: var(--ink); cursor: pointer;
+}
+.color-opt.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.color-opt .dot { width: 7px; height: 7px; border-radius: 50%; }
+.sh-note-input {
+  width: 100%; border: 1px solid var(--line-strong); border-radius: 9px;
+  padding: 8px 10px; font-family: var(--sans); font-size: 13px; color: var(--ink);
+  background: #fff; resize: vertical; min-height: 54px;
+}
+.sh-editor-actions { display: flex; gap: 6px; margin-top: 8px; }
+.sh-editor-save {
+  flex: 1; border: 0; border-radius: 9px; padding: 8px; background: var(--primary);
+  color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.sh-editor-reset {
+  border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 10px;
+  background: #fff; color: var(--ink2); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.sh-user-note {
+  background: #EEF2FF; border: 1px solid #C7D2FE; border-radius: 11px;
+  padding: 9px 11px; margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: #1E1B4B;
+}
+.sh-user-note-label {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+  color: #4338CA; margin-bottom: 3px;
+}
+
+/* Field checkboxes (Looked into / Knocked / Added to CRM) */
+.sh-checks {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px;
+  margin: 10px 0 12px;
+}
+.chk-btn {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 9px 6px; border-radius: 11px; border: 1px solid var(--line-strong);
+  background: #fff; color: var(--ink2); font-size: 12px; font-weight: 600;
+  cursor: pointer; text-align: center; transition: all .12s;
+}
+.chk-btn.on {
+  background: #ECFDF5; border-color: #059669; color: #065F46;
+}
+.chk-box {
+  width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--line-strong);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; flex: none; background: #fff;
+}
+.chk-btn.on .chk-box {
+  background: #059669; border-color: #059669; color: #fff;
+}
+
+/* AI Summary box */
+.sh-summary {
+  background: var(--field); border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; margin: 0 0 10px; font-size: 13px; line-height: 1.45;
+  color: var(--ink);
+}
+.sh-summary-label {
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--ink3); margin-bottom: 4px;
+}
+.sh-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.src-link {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px;
+  border-radius: 999px; background: #fff; border: 1px solid var(--line-strong);
+  color: var(--primary); font-size: 11px; font-weight: 600; text-decoration: none;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Meta details */
+.sh-meta {
+  font-size: 12px; color: var(--ink2); line-height: 1.5; margin: 0 0 12px;
+}
+.sh-meta .occ-here { color: #0F766E; font-weight: 600; }
+.sh-meta .likely-line { color: #0F766E; font-weight: 600; }
+
+/* Action buttons row */
+.sh-actions { display: flex; gap: 8px; }
+.sh-act {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 44px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  text-decoration: none; border: 1px solid var(--line-strong);
+  background: #fff; color: var(--ink); cursor: pointer;
+}
+.sh-act.primary {
+  background: var(--primary); border-color: var(--primary); color: #fff;
+}
+
+/* Desktop layout adaptation */
+@media (min-width: 720px) {
+  .top-chrome { left: 20px; right: auto; width: 460px; max-width: calc(100% - 40px); }
+  .suggestions { left: 20px; right: auto; width: 406px; }
+  .menu-panel { left: 20px; right: auto; top: 68px; }
+  .locate { right: 24px; bottom: 28px; }
+  .sheet-wrap {
+    left: 20px; right: auto; bottom: 20px; width: 380px; justify-content: flex-start;
+  }
+  .sheet {
+    border-radius: 18px; max-height: calc(100dvh - 150px);
+    padding: 14px 16px 16px;
+  }
+  .sheet-grab { display: none; }
+}
+
+/* Passcode gate */
+.gate {
+  position: fixed; inset: 0; z-index: 99; display: flex;
+  align-items: center; justify-content: center; background: var(--primary);
+}
+.gate[hidden] { display: none; }
+.gate form {
+  background: #fff; border-radius: 18px; padding: 24px; width: 260px;
+  text-align: center; box-shadow: var(--sh-lift);
+}
+.gate input {
+  width: 100%; font-size: 22px; letter-spacing: 6px; text-align: center;
+  padding: 10px; border: 1px solid var(--line-strong); border-radius: 10px; margin: 12px 0 8px;
+}
+.gate button {
+  width: 100%; border: 0; border-radius: 10px; padding: 11px;
+  background: var(--primary); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+}
+.gate p { margin: 0; color: var(--ink2); font-size: 13px; }
+.gate .err { color: #B42318; min-height: 18px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate" hidden>
+  <form id="gate-form">
+    <p>Enter passcode</p>
+    <input id="gate-code" type="password" autocomplete="current-password" aria-label="Passcode">
+    <button type="submit" id="gate-submit">Open</button>
+    <p class="err" id="gate-err"></p>
+  </form>
+</div>
+<script>
+(() => {
+  const KEY_STORAGE = 'mapapp-aes-key-v1';
+  const PASS_FALLBACK_HASH = '07625cda1ed6dad6aa4cf70c899207812c2b8bc99e2f0774bc321e9b6573113c';
+  const PASS_FALLBACK_KEY = 'mapapp-pass';
+  const gate = document.getElementById('gate');
+  const form = document.getElementById('gate-form');
+  const codeIn = document.getElementById('gate-code');
+  const errEl = document.getElementById('gate-err');
+  const submitBtn = document.getElementById('gate-submit');
+
+  let cryptoKey = null;
+  let encryptedMode = false;
+  let cachedIndex = null;
+  let unlockResolve;
+  const unlockedPromise = new Promise(res => { unlockResolve = res; });
+
+  const b64ToBytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const bytesToB64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+
+  async function deriveAesKey(passcode, saltB64, iter) {
+    const baseKey = await crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(passcode), 'PBKDF2', false, ['deriveKey']
+    );
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: b64ToBytes(saltB64), iterations: iter || 100000, hash: 'SHA-256' },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      true,
+      ['decrypt']
+    );
+  }
+
+  async function decryptJsonBuffer(buf, key) {
+    const bytes = new Uint8Array(buf);
+    const iv = bytes.slice(0, 12);
+    const data = bytes.slice(12);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  async function fetchParcelJson(url, opts) {
+    await unlockedPromise;
+    const cleanUrl = String(url).replace(/^\//, '');
+    if (!encryptedMode) {
+      const r = await fetch(cleanUrl, opts);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }
+    const r = await fetch(cleanUrl, opts);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return decryptJsonBuffer(await r.arrayBuffer(), cryptoKey);
+  }
+
+  window.__mapFetchParcelJson = fetchParcelJson;
+  window.__mapFetchIndex = async () => {
+    await unlockedPromise;
+    if (cachedIndex) return cachedIndex;
+    cachedIndex = await fetchParcelJson(encryptedMode ? 'parcel-data/index.enc' : 'parcel-data/index.json', { cache: 'no-cache' });
+    return cachedIndex;
+  };
+
+  async function bootGate() {
+    let meta = null;
+    try {
+      const r = await fetch('parcel-data/crypto.json', { cache: 'no-cache' });
+      if (r.ok) meta = await r.json();
+    } catch (_) {}
+
+    if (meta && meta.salt) {
+      encryptedMode = true;
+      // Try previously unlocked device key
+      try {
+        const saved = JSON.parse(localStorage.getItem(KEY_STORAGE) || 'null');
+        if (saved && saved.salt === meta.salt && saved.raw) {
+          const imported = await crypto.subtle.importKey(
+            'raw', b64ToBytes(saved.raw), { name: 'AES-GCM' }, false, ['decrypt']
+          );
+          const idxResp = await fetch('parcel-data/index.enc', { cache: 'no-cache' });
+          if (idxResp.ok) {
+            cachedIndex = await decryptJsonBuffer(await idxResp.arrayBuffer(), imported);
+            cryptoKey = imported;
+            gate.remove();
+            unlockResolve();
+            return;
+          }
+        }
+      } catch (_) {}
+
+      gate.hidden = false;
+      setTimeout(() => { if (codeIn) codeIn.focus(); }, 50);
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const pass = codeIn.value.trim();
+        if (!pass) return;
+        submitBtn.disabled = true;
+        errEl.textContent = 'Unlocking…';
+        try {
+          const key = await deriveAesKey(pass, meta.salt, meta.iter);
+          const idxResp = await fetch('parcel-data/index.enc', { cache: 'no-cache' });
+          if (!idxResp.ok) throw new Error('Missing index');
+          cachedIndex = await decryptJsonBuffer(await idxResp.arrayBuffer(), key);
+          cryptoKey = key;
+          try {
+            const rawKey = await crypto.subtle.exportKey('raw', key);
+            localStorage.setItem(KEY_STORAGE, JSON.stringify({ salt: meta.salt, raw: bytesToB64(rawKey) }));
+          } catch (_) {}
+          gate.remove();
+          unlockResolve();
+        } catch (_) {
+          errEl.textContent = 'Wrong passcode';
+          codeIn.value = '';
+          codeIn.focus();
+          submitBtn.disabled = false;
+        }
+      };
+      return;
+    }
+
+    // Plain (unencrypted local) fallback
+    let ok = false;
+    try { ok = localStorage.getItem(PASS_FALLBACK_KEY) === PASS_FALLBACK_HASH; } catch (_) {}
+    if (ok) { gate.remove(); unlockResolve(); return; }
+    gate.hidden = false;
+    setTimeout(() => { if (codeIn) codeIn.focus(); }, 50);
+    const sha = t => crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))
+      .then(b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (await sha(codeIn.value.trim()) === PASS_FALLBACK_HASH) {
+        try { localStorage.setItem(PASS_FALLBACK_KEY, PASS_FALLBACK_HASH); } catch (_) {}
+        gate.remove();
+        unlockResolve();
+      } else {
+        errEl.textContent = 'Wrong passcode';
+        codeIn.value = '';
+        codeIn.focus();
+      }
+    };
+  }
+
+  bootGate();
+})();
+</script>
+
+<div id="map"></div>
+
+<div class="top-chrome">
+  <div class="top-row">
+    <form class="search-bar" id="search-form">
+      <input id="address" type="search" placeholder="Search address or owner…" autocomplete="off">
+      <button type="submit" aria-label="Search">Go</button>
+    </form>
+    <button id="menu-btn" class="menu-btn" type="button" aria-label="Menu">☰</button>
+  </div>
+  <div class="filter-strip" id="filter-strip" role="tablist" aria-label="Filter households">
+    <button type="button" class="pill active" data-filter="all">All</button>
+    <button type="button" class="pill" data-filter="green"><span class="dot" style="background:#059669"></span>High</button>
+    <button type="button" class="pill" data-filter="leaning"><span class="dot" style="background:#0D9488"></span>Likely</button>
+    <button type="button" class="pill" data-filter="amber"><span class="dot" style="background:#D97706"></span>Uncertain</button>
+    <button type="button" class="pill" data-filter="surname_strong"><span class="dot" style="background:#4F46E5"></span>Strong Name</button>
+    <button type="button" class="pill" data-filter="surname_borderline"><span class="dot" style="background:#0284C7"></span>Borderline</button>
+    <button type="button" class="pill" data-filter="red"><span class="dot" style="background:#DC2626"></span>Low</button>
+    <button type="button" class="pill" data-filter="new_owners"><span class="dot" style="background:#EA580C"></span>New Owners</button>
+    <button type="button" class="pill dashed" id="hide-done-pill">Hide Done</button>
+  </div>
+</div>
+
+<div class="menu-panel" id="menu-panel" hidden>
+  <button class="menu-close" id="menu-close" type="button" aria-label="Close menu">✕</button>
+  <h2>Map Display</h2>
+  <button type="button" class="toggle gray" id="homes-toggle">Gray out non-homes</button>
+  <button type="button" class="toggle" id="recent-toggle">Highlight recent sales</button>
+  <p id="data-date"></p>
+  <hr>
+  <h2>My Checkmarks</h2>
+  <p id="checks-summary">0 homes checked off on this phone. Checkmarks automatically reset if a home sells to a new owner.</p>
+  <div class="btn-row">
+    <button type="button" class="btn-sec" id="checks-export">Export backup</button>
+    <button type="button" class="btn-sec" id="checks-import">Import backup</button>
+  </div>
+  <input type="file" id="checks-file" accept=".json,application/json" hidden>
+  <hr>
+  <h2>Offline Data</h2>
+  <div id="offline-panel"></div>
+</div>
+
+<div class="sheet-wrap" id="sheet-wrap" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-label="Household details"></div>
+</div>
+
+<button id="locate" class="locate" disabled aria-label="Use my location"></button>
+<div id="status" class="toast"></div>
+
+<script>
+let map, index, selected, ownerIndexPromise;
+const loaded = new Map(), loading = new Set();
+const statusEl = document.querySelector('#status');
+const locateBtn = document.querySelector('#locate');
+const sheetWrap = document.querySelector('#sheet-wrap');
+const sheetEl = document.querySelector('#sheet');
+
+const esc = s => String(s || '').replace(/[&<>'"]/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+}[c]));
+const normOwner = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const DAY = 864e5;
+const fmtMonth = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+const fmtDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const money = n => '$' + Number(n).toLocaleString('en-US');
+
+// ---- Persistent phone checkmarks (auto-reset when owner changes) ----
+const CHECKS_KEY = 'mapapp-checks-v1';
+let checksMap = {};
+try { checksMap = JSON.parse(localStorage.getItem(CHECKS_KEY) || '{}') || {}; } catch (_) { checksMap = {}; }
+
+function saveChecks() {
+  try { localStorage.setItem(CHECKS_KEY, JSON.stringify(checksMap)); } catch (_) {}
+  updateChecksSummary();
+}
+
+function parcelKey(get) {
+  const c = get('source_county') || '';
+  const pid = get('parcel_id') || '';
+  return c && pid ? c[0] + '-' + pid : '';
+}
+
+function ownerKeyFor(get) {
+  return normOwner(get('likely') || get('owner_name') || '');
+}
+
+function getChecksFor(get) {
+  const pk = parcelKey(get);
+  const rec = pk ? checksMap[pk] : null;
+  if (!rec) return { looked: false, knocked: false, crm: false, band: '', note: '' };
+  // Auto-reset if home sold to a new owner!
+  const curOwner = ownerKeyFor(get);
+  if (rec.owner && curOwner && rec.owner !== curOwner) {
+    return { looked: false, knocked: false, crm: false, band: '', note: '' };
+  }
+  return {
+    looked: !!rec.looked,
+    knocked: !!rec.knocked,
+    crm: !!rec.crm,
+    band: rec.band || '',
+    note: rec.note || '',
+  };
+}
+
+function effectiveBandFor(get) {
+  const c = getChecksFor(get);
+  return c.band || get('j_band') || '';
+}
+
+function isDone(get) {
+  const c = getChecksFor(get);
+  return c.knocked || c.crm;
+}
+
+function saveParcelUserState(get, patch) {
+  const pk = parcelKey(get);
+  if (!pk) return;
+  const cur = { ...getChecksFor(get), ...patch };
+  if (!cur.looked && !cur.knocked && !cur.crm && !cur.band && !(cur.note || '').trim()) {
+    delete checksMap[pk];
+  } else {
+    checksMap[pk] = {
+      owner: ownerKeyFor(get),
+      looked: !!cur.looked,
+      knocked: !!cur.knocked,
+      crm: !!cur.crm,
+      band: cur.band || '',
+      note: (cur.note || '').trim(),
+      at: new Date().toISOString().slice(0, 10),
+    };
+  }
+  saveChecks();
+  if (map) {
+    map.data.setStyle(styleFor);
+    if (selected) highlightSelected(selected);
+  }
+}
+
+function toggleCheck(get, field) {
+  const cur = getChecksFor(get);
+  saveParcelUserState(get, { [field]: !cur[field] });
+}
+
+function updateChecksSummary() {
+  const el = document.getElementById('checks-summary');
+  if (!el) return;
+  const vals = Object.values(checksMap);
+  const total = vals.length;
+  const knocked = vals.filter(v => v.knocked).length;
+  const crm = vals.filter(v => v.crm).length;
+  el.textContent = total === 0
+    ? '0 homes checked off on this phone. Checkmarks automatically reset if a home sells to a new owner.'
+    : `${total} homes marked (${knocked} knocked · ${crm} in CRM). Auto-resets if a home sells.`;
+}
+
+// ---- Filter & styling state ----
+let activeFilter = 'all';
+let hideDone = false;
+let showRecent = false;
+let grayNonHomes = true;
+try { grayNonHomes = localStorage.getItem('mapapp-gray') !== '0'; } catch (_) {}
+
+function dataDay() {
+  return index && index.updated ? new Date(index.updated + 'T12:00:00').getTime() : Date.now();
+}
+
+function isNewOwner(get) {
+  const c = get('changed_on'), k = get('change_kind');
+  return !!c && k !== 'family' && dataDay() - new Date(c + 'T12:00:00').getTime() <= ((index && index.new_owner_days) || 120) * DAY;
+}
+
+function isRecentSale(get) {
+  const d = get('sale_date'), pr = get('sale_price');
+  return (!!d && pr >= 10000 && dataDay() - new Date(d + 'T12:00:00').getTime() <= 365 * DAY) || isNewOwner(get);
+}
+
+const BAND_META = {
+  green:              { label: 'High Likelihood',    dot: '#059669', bg: '#ECFDF5', fg: '#065F46', fill: '#059669', fillOp: 0.42, stroke: '#047857', strokeOp: 0.92, weight: 1.5 },
+  leaning:            { label: 'Likely',             dot: '#0D9488', bg: '#F0FDFA', fg: '#115E59', fill: '#0D9488', fillOp: 0.36, stroke: '#0F766E', strokeOp: 0.88, weight: 1.2 },
+  amber:              { label: 'Uncertain',          dot: '#D97706', bg: '#FFFBEB', fg: '#92400E', fill: '#F59E0B', fillOp: 0.34, stroke: '#D97706', strokeOp: 0.88, weight: 1.2 },
+  surname_strong:     { label: 'Strong Jewish Name', dot: '#4F46E5', bg: '#EEF2FF', fg: '#3730A3', fill: '#6366F1', fillOp: 0.30, stroke: '#4338CA', strokeOp: 0.85, weight: 1.2 },
+  surname_borderline: { label: 'Borderline Name',    dot: '#0284C7', bg: '#F0F9FF', fg: '#075985', fill: '#38BDF8', fillOp: 0.25, stroke: '#0284C7', strokeOp: 0.80, weight: 1.0 },
+  red:                { label: 'Low Likelihood',     dot: '#DC2626', bg: '#FEF2F2', fg: '#991B1B', fill: '#EF4444', fillOp: 0.13, stroke: '#DC2626', strokeOp: 0.35, weight: 0.6 },
+};
+
+const baseStyle = { strokeOpacity: 0, fillOpacity: 0.001, clickable: true };
+const recentStyle = { strokeColor: '#EA580C', strokeWeight: 1.8, strokeOpacity: 0.95, fillColor: '#F97316', fillOpacity: 0.32, clickable: true };
+const grayStyle = { strokeColor: '#94A3B8', strokeWeight: 0.5, strokeOpacity: 0.55, fillColor: '#CBD5E1', fillOpacity: 0.38, clickable: true };
+const doneDimStyle = { strokeColor: '#64748B', strokeWeight: 1, strokeOpacity: 0.65, fillColor: '#94A3B8', fillOpacity: 0.12, clickable: true };
+
+function styleFor(f) {
+  const get = k => f.getProperty(k);
+  const band = effectiveBandFor(get);
+  const done = isDone(get);
+  const recent = isRecentSale(get);
+
+  // If a specific filter pill is active:
+  if (activeFilter !== 'all') {
+    if (hideDone && done) return baseStyle;
+    if (activeFilter === 'new_owners') {
+      return recent ? recentStyle : baseStyle;
+    }
+    if (band === activeFilter) {
+      const m = BAND_META[band];
+      if (!m) return baseStyle;
+      if (done) return doneDimStyle;
+      return {
+        strokeColor: m.stroke,
+        strokeWeight: Math.max(1.4, m.weight),
+        strokeOpacity: 0.95,
+        fillColor: m.fill,
+        fillOpacity: Math.max(0.32, m.fillOp),
+        clickable: true,
+      };
+    }
+    return baseStyle;
+  }
+
+  // Default "All" view: always-on color coding for every researched house!
+  if (showRecent && recent) return recentStyle;
+  if (band && BAND_META[band]) {
+    if (hideDone && done) return baseStyle;
+    if (done) return doneDimStyle;
+    const m = BAND_META[band];
+    return {
+      strokeColor: m.stroke,
+      strokeWeight: m.weight,
+      strokeOpacity: m.strokeOp,
+      fillColor: m.fill,
+      fillOpacity: m.fillOp,
+      clickable: true,
+    };
+  }
+  if (grayNonHomes && get('home') === 0) return grayStyle;
+  return baseStyle;
+}
+
+function highlightSelected(feature) {
+  map.data.revertStyle();
+  map.data.overrideStyle(feature, {
+    strokeColor: '#0F1E33',
+    strokeWeight: 2.6,
+    strokeOpacity: 1,
+    fillColor: '#0F1E33',
+    fillOpacity: 0.14,
+  });
+}
+
+let editingSheet = false;
+
+function closeSheet() {
+  selected = null;
+  editingSheet = false;
+  sheetWrap.hidden = true;
+  sheetEl.innerHTML = '';
+  if (map) map.data.revertStyle();
+}
+
+function renderSheet(feature) {
+  const get = k => feature.getProperty(k);
+  const p = Object.fromEntries([
+    'owner_name', 'property_address', 'property_city', 'property_zip',
+    'jurisdiction', 'source_county', 'parcel_id', 'sale_date', 'sale_price',
+    'prev_owner', 'otype', 'likely', 'likely_why', 'use', 'home', 'built',
+    'occ', 'mail', 'j_band', 'j_pct', 'j_sum', 'j_sig', 'j_srcs'
+  ].map(k => [k, get(k)]));
+
+  const fresh = isNewOwner(get);
+  const checks = getChecksFor(get);
+  const effBand = checks.band || p.j_band || '';
+  const isOverridden = !!checks.band;
+  const meta = effBand ? BAND_META[effBand] : null;
+
+  const TAGS = { company: 'Company', government: 'Public', school: 'School', hoa: 'HOA', religious: 'Church' };
+  const tagHtml = TAGS[p.otype] ? `<span class="sh-tag">${TAGS[p.otype]}</span>` : '';
+
+  const bandLabel = meta
+    ? (isOverridden
+        ? `${esc(meta.label)} (Edited)`
+        : (effBand.startsWith('surname_') ? esc(meta.label) : `${esc(p.j_pct)}% · ${esc(meta.label)}`))
+    : 'Not yet researched';
+
+  const bandHtml = meta
+    ? `<span class="band-pill" style="background:${meta.bg};color:${meta.fg}"><span class="dot" style="background:${meta.dot}"></span>${bandLabel}</span>`
+    : `<span class="band-pill" style="background:#F3F0EA;color:#6C6570">Not yet researched</span>`;
+
+  const newBadgeHtml = fresh
+    ? `<span class="new-badge">NEW OWNER</span>`
+    : '';
+
+  const userNoteHtml = checks.note
+    ? `<div class="sh-user-note"><div class="sh-user-note-label">My Note</div>${esc(checks.note)}</div>`
+    : '';
+
+  const colorOpts = [
+    ['green', 'High', '#059669'],
+    ['leaning', 'Likely', '#0D9488'],
+    ['amber', 'Uncertain', '#D97706'],
+    ['surname_strong', 'Strong Name', '#4F46E5'],
+    ['surname_borderline', 'Borderline', '#0284C7'],
+    ['red', 'Low', '#DC2626'],
+  ];
+  const editorHtml = editingSheet ? `
+    <div class="sh-editor">
+      <div class="sh-editor-label">Change color on map</div>
+      <div class="sh-color-grid">
+        ${colorOpts.map(([k, lbl, dot]) => `<button type="button" class="color-opt${effBand === k ? ' active' : ''}" data-set-band="${k}"><span class="dot" style="background:${dot}"></span>${lbl}</button>`).join('')}
+      </div>
+      <div class="sh-editor-label">My note (resets if home sells)</div>
+      <textarea class="sh-note-input" id="sh-note-in" placeholder="e.g. Found CJN wedding notice, spoke at door…">${esc(checks.note)}</textarea>
+      <div class="sh-editor-actions">
+        <button type="button" class="sh-editor-save" id="sh-editor-save">Save</button>
+        ${isOverridden || checks.note ? `<button type="button" class="sh-editor-reset" id="sh-editor-reset">Reset to AI</button>` : ''}
+      </div>
+    </div>
+  ` : '';
+
+  const fullAddr = [p.property_address, p.property_city, p.property_zip].filter(Boolean).join(', ');
+  const subAddr = [p.jurisdiction, p.source_county].filter(Boolean).join(' · ');
+
+  let metaLines = [];
+  if (p.likely) {
+    const why = p.likely_why === 'tax bill' ? 'named on tax bill' : (p.likely_why || '');
+    metaLines.push(`<div class="likely-line">Likely owner: ${esc(p.likely)}${why ? ` <span style="font-weight:400;color:#6C6570">(${esc(why)})</span>` : ''}</div>`);
+  }
+  if (fresh && p.prev_owner) {
+    metaLines.push(`<div>Previously: ${esc(p.prev_owner)}</div>`);
+  }
+  if (p.occ === 'here') {
+    metaLines.push(`<div class="occ-here">✓ Owner lives here</div>`);
+  } else if (p.occ === 'away' && p.mail) {
+    metaLines.push(`<div>Tax bill goes to: ${esc(p.mail)}</div>`);
+  } else if (p.occ === 'po' && p.mail) {
+    metaLines.push(`<div>Tax bill goes to a ${esc(p.mail)}</div>`);
+  }
+  if (p.sale_date) {
+    const sLine = p.sale_price >= 1000
+      ? `Owner since ${esc(fmtMonth(p.sale_date))} · bought for ${esc(money(p.sale_price))}`
+      : `Deed recorded ${esc(fmtMonth(p.sale_date))} (no sale price)`;
+    metaLines.push(`<div>${sLine}</div>`);
+  }
+  if (p.use) {
+    metaLines.push(`<div>${esc(p.use)}${p.built ? ' · built ' + esc(p.built) : ''}</div>`);
+  }
+
+  let summaryHtml = '';
+  if (p.j_sum || (Array.isArray(p.j_srcs) && p.j_srcs.length)) {
+    const srcsHtml = Array.isArray(p.j_srcs) && p.j_srcs.length
+      ? `<div class="sh-sources">${p.j_srcs.map(pair => {
+          const title = Array.isArray(pair) ? pair[0] : (pair.title || 'Source');
+          const url = Array.isArray(pair) ? pair[1] : pair.url;
+          return url ? `<a class="src-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)} ↗</a>` : '';
+        }).join('')}</div>`
+      : '';
+    summaryHtml = `<div class="sh-summary"><div class="sh-summary-label">Research Notes</div>${esc(p.j_sum || '')}${srcsHtml}</div>`;
+  }
+
+  const dirUrl = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(fullAddr || `${p.property_address || ''} Ohio`);
+  const searchUrl = 'https://www.google.com/search?q=' + encodeURIComponent(`${p.likely || p.owner_name || ''} Jewish Cleveland`);
+  const companyBtn = p.otype === 'company'
+    ? `<a class="sh-act" href="https://businesssearch.ohiosos.gov/" target="_blank" rel="noopener noreferrer" data-n="${esc(p.owner_name)}" onclick="try{navigator.clipboard.writeText(this.dataset.n)}catch(_){}">OH SOS</a>`
+    : '';
+
+  sheetEl.innerHTML = `
+    <div class="sheet-grab"></div>
+    <div class="sh-head">
+      <div class="sh-head-main">
+        <h3 class="sh-name">${esc(p.owner_name || 'Owner not listed')}${tagHtml}</h3>
+        <p class="sh-addr">${esc(p.property_address || 'Address not listed')}${p.property_city ? ', ' + esc(p.property_city) : ''}${subAddr ? ' · ' + esc(subAddr) : ''}</p>
+      </div>
+      <button type="button" class="sh-close" id="sh-close" aria-label="Close">✕</button>
+    </div>
+    <div class="sh-badges">
+      ${bandHtml}${newBadgeHtml}
+      <button type="button" class="edit-btn" id="sh-edit-btn">${editingSheet ? 'Done' : '✎ Edit'}</button>
+    </div>
+    ${editorHtml}
+    <div class="sh-checks">
+      <button type="button" class="chk-btn${checks.looked ? ' on' : ''}" data-chk="looked"><span class="chk-box">${checks.looked ? '✓' : ''}</span>Looked into</button>
+      <button type="button" class="chk-btn${checks.knocked ? ' on' : ''}" data-chk="knocked"><span class="chk-box">${checks.knocked ? '✓' : ''}</span>Knocked</button>
+      <button type="button" class="chk-btn${checks.crm ? ' on' : ''}" data-chk="crm"><span class="chk-box">${checks.crm ? '✓' : ''}</span>In CRM</button>
+    </div>
+    ${userNoteHtml}
+    ${summaryHtml}
+    <div class="sh-meta">${metaLines.join('')}</div>
+    <div class="sh-actions">
+      <a class="sh-act primary" href="${dirUrl}" target="_blank" rel="noopener noreferrer">Go ↗</a>
+      <a class="sh-act" href="${searchUrl}" target="_blank" rel="noopener noreferrer">Google</a>
+      ${companyBtn}
+    </div>
+  `;
+
+  sheetEl.querySelector('#sh-close').onclick = closeSheet;
+  sheetEl.querySelector('#sh-edit-btn').onclick = () => {
+    editingSheet = !editingSheet;
+    renderSheet(feature);
+  };
+  sheetEl.querySelectorAll('[data-set-band]').forEach(btn => {
+    btn.onclick = () => {
+      saveParcelUserState(get, { band: btn.dataset.setBand });
+      renderSheet(feature);
+    };
+  });
+  const saveBtn = sheetEl.querySelector('#sh-editor-save');
+  if (saveBtn) {
+    saveBtn.onclick = () => {
+      const noteVal = sheetEl.querySelector('#sh-note-in')?.value || '';
+      saveParcelUserState(get, { note: noteVal });
+      editingSheet = false;
+      renderSheet(feature);
+    };
+  }
+  const resetBtn = sheetEl.querySelector('#sh-editor-reset');
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      saveParcelUserState(get, { band: '', note: '' });
+      editingSheet = false;
+      renderSheet(feature);
+    };
+  }
+  sheetEl.querySelectorAll('[data-chk]').forEach(btn => {
+    btn.onclick = () => {
+      toggleCheck(get, btn.dataset.chk);
+      renderSheet(feature);
+    };
+  });
+  sheetWrap.hidden = false;
+}
+
+function showParcel(feature) {
+  selected = feature;
+  editingSheet = false;
+  highlightSelected(feature);
+  renderSheet(feature);
+}
+
+function initMap() {
+  map = new google.maps.Map(document.querySelector('#map'), {
+    center: { lat: 41.430, lng: -81.391 },
+    zoom: 15,
+    mapTypeControl: false,
+    streetViewControl: false,
+    fullscreenControl: false,
+    gestureHandling: 'greedy',
+  });
+  map.data.setStyle(styleFor);
+  map.data.addListener('click', e => showParcel(e.feature));
+  map.addListener('click', () => { if (selected) closeSheet(); });
+
+  window.__mapFetchIndex()
+    .then(i => {
+      index = i;
+      const dd = document.querySelector('#data-date');
+      if (dd && i.updated) {
+        dd.innerHTML = `County owner data updated ${esc(fmtDate(i.updated))}. Refreshes monthly.`;
+      }
+      index.lookup = new Map(i.tiles.map(t => [t.key, t]));
+      locateBtn.disabled = false;
+      update();
+    })
+    .catch(() => { statusEl.textContent = 'Parcel data could not be loaded. Refresh and try again.'; });
+
+  map.addListener('idle', update);
+}
+
+function inRing(x, y, r) {
+  let hit = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i], b = r[j];
+    if (((a[1] > y) !== (b[1] > y)) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
+  }
+  return hit;
+}
+
+function contains(g, x, y) {
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+  return polys.some(poly => inRing(x, y, poly[0]) && !poly.slice(1).some(h => inRing(x, y, h)));
+}
+
+function focusParcel(lat, lng, tries = 14) {
+  for (const entry of loaded.values()) {
+    for (const r of entry.records) {
+      if (contains(r.raw.geometry, lng, lat)) {
+        showParcel(r.feature);
+        return;
+      }
+    }
+  }
+  if (tries) setTimeout(() => focusParcel(lat, lng, tries - 1), 300);
+  else statusEl.textContent = 'Location found, but its parcel is not in the downloaded area.';
+}
+
+function update() {
+  if (!index) return;
+  const b = map.getBounds();
+  if (!b) return;
+  const s = index.cellSize, need = new Set();
+  const ne = b.getNorthEast(), sw = b.getSouthWest();
+  for (let x = Math.floor(sw.lng() / s) - 1; x <= Math.floor(ne.lng() / s) + 1; x++) {
+    for (let y = Math.floor(sw.lat() / s) - 1; y <= Math.floor(ne.lat() / s) + 1; y++) {
+      need.add(x + '_' + y);
+    }
+  }
+  for (const [k, entry] of loaded) {
+    if (!need.has(k)) {
+      entry.features.forEach(f => map.data.remove(f));
+      loaded.delete(k);
+    }
+  }
+  const todo = [...need].filter(k => !loaded.has(k) && !loading.has(k) && index.lookup.has(k));
+  if (!todo.length) return;
+  statusEl.textContent = 'Loading properties…';
+  todo.forEach(k => {
+    loading.add(k);
+    window.__mapFetchParcelJson(index.lookup.get(k).url)
+      .then(d => {
+        const features = map.data.addGeoJson(d);
+        loaded.set(k, { features, records: d.features.map((raw, i) => ({ raw, feature: features[i] })) });
+      })
+      .catch(() => {})
+      .finally(() => {
+        loading.delete(k);
+        if (!loading.size) statusEl.textContent = '';
+      });
+  });
+}
+
+// ---- Filter strip, search, menu, backup/restore ----
+(() => {
+  updateChecksSummary();
+
+  // Filter pills
+  const strip = document.getElementById('filter-strip');
+  const hideDoneBtn = document.getElementById('hide-done-pill');
+  strip.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.onclick = () => {
+      activeFilter = btn.dataset.filter;
+      strip.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+      if (map) {
+        map.data.setStyle(styleFor);
+        if (selected) highlightSelected(selected);
+      }
+    };
+  });
+  hideDoneBtn.onclick = () => {
+    hideDone = !hideDone;
+    hideDoneBtn.classList.toggle('active', hideDone);
+    if (map) {
+      map.data.setStyle(styleFor);
+      if (selected) highlightSelected(selected);
+    }
+  };
+
+  // Search
+  const address = document.querySelector('#address');
+  const form = document.querySelector('#search-form');
+  const list = document.createElement('div');
+  list.className = 'suggestions';
+  document.body.appendChild(list);
+  let matches = [], timer;
+
+  const addressSearch = q => fetch(
+    'https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=us&limit=5&viewbox=-81.65,41.65,-80.85,41.1&q=' + encodeURIComponent(q)
+  ).then(r => r.json());
+
+  function center(g) {
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    const scan = x => typeof x[0] === 'number'
+      ? (a = Math.min(a, x[0]), c = Math.max(c, x[0]), b = Math.min(b, x[1]), d = Math.max(d, x[1]))
+      : x.forEach(scan);
+    scan(g.coordinates);
+    return { lat: (b + d) / 2, lng: (a + c) / 2 };
+  }
+
+  async function owners(q) {
+    if (!index) return [];
+    if (!ownerIndexPromise) {
+      ownerIndexPromise = Promise.all(
+        index.tiles.map(t => window.__mapFetchParcelJson(t.url).then(d => d.features.map(f => ({ p: f.properties, ...center(f.geometry) }))))
+      ).then(x => {
+        const seen = new Set();
+        return x.flat().filter(r => {
+          const k = r.p.source_county + '|' + r.p.parcel_id;
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+      });
+    }
+    statusEl.textContent = 'Preparing owner search…';
+    const all = await ownerIndexPromise, n = q.toLowerCase();
+    statusEl.textContent = '';
+    return all.filter(x => (String(x.p.owner_name || '') + ' ' + String(x.p.owner_raw || '') + ' ' + String(x.p.likely || '')).toLowerCase().includes(n)).slice(0, 8);
+  }
+
+  function draw(items) {
+    matches = items;
+    list.innerHTML = '';
+    items.forEach((x, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.i = i;
+      if (x.kind === 'owner') {
+        b.textContent = 'Owner: ' + (x.p.owner_name || 'Owner not listed');
+        const s = document.createElement('small');
+        s.textContent = [x.p.property_address, x.p.property_city].filter(Boolean).join(', ');
+        b.appendChild(s);
+      } else {
+        b.textContent = 'Address: ' + x.display_name;
+      }
+      list.appendChild(b);
+    });
+  }
+
+  function go(x) {
+    list.innerHTML = '';
+    if (x.kind === 'owner') {
+      address.value = x.p.owner_name || '';
+      map.setCenter({ lat: x.lat, lng: x.lng });
+      map.setZoom(18);
+      focusParcel(x.lat, x.lng);
+    } else {
+      address.value = x.display_name;
+      map.setCenter({ lat: +x.lat, lng: +x.lon });
+      map.setZoom(17);
+      focusParcel(+x.lat, +x.lon);
+    }
+  }
+
+  async function run(q) {
+    const a = /[a-z]/i.test(q) ? owners(q) : Promise.resolve([]);
+    const b = addressSearch(q).catch(() => []);
+    const [o, p] = await Promise.all([a, b]);
+    return [...o.map(x => ({ ...x, kind: 'owner' })), ...p.map(x => ({ ...x, kind: 'address' }))].slice(0, 8);
+  }
+
+  address.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = address.value.trim();
+    list.innerHTML = '';
+    if (q.length < 3) return;
+    timer = setTimeout(() => run(q).then(draw).catch(() => { statusEl.textContent = 'Search is unavailable.'; }), 450);
+  });
+  list.addEventListener('click', e => {
+    const i = e.target.closest('button')?.dataset.i;
+    if (i !== undefined) go(matches[i]);
+  });
+  form.onsubmit = e => {
+    e.preventDefault();
+    run(address.value.trim()).then(r => r.length ? go(r[0]) : (statusEl.textContent = 'No match found.'));
+  };
+
+  // Menu toggles
+  const ht = document.querySelector('#homes-toggle');
+  if (ht) {
+    const sync = () => {
+      ht.classList.toggle('on', grayNonHomes);
+      ht.textContent = grayNonHomes ? 'Showing non-homes in gray' : 'Gray out non-homes';
+    };
+    sync();
+    ht.onclick = () => {
+      grayNonHomes = !grayNonHomes;
+      try { localStorage.setItem('mapapp-gray', grayNonHomes ? '1' : '0'); } catch (_) {}
+      sync();
+      if (map) map.data.setStyle(styleFor);
+    };
+  }
+  const rt = document.querySelector('#recent-toggle');
+  if (rt) {
+    rt.onclick = () => {
+      showRecent = !showRecent;
+      rt.classList.toggle('on', showRecent);
+      rt.textContent = showRecent ? 'Hide recent sales' : 'Highlight recent sales';
+      if (map) map.data.setStyle(styleFor);
+      statusEl.textContent = showRecent ? 'Orange = sold in last 12 months or new owner.' : '';
+    };
+  }
+
+  // Backup / restore checkmarks
+  document.getElementById('checks-export').onclick = () => {
+    const blob = new Blob([JSON.stringify(checksMap, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `canvassing-checkmarks-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const fileIn = document.getElementById('checks-file');
+  document.getElementById('checks-import').onclick = () => fileIn.click();
+  fileIn.onchange = async () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    try {
+      const parsed = JSON.parse(await f.text());
+      if (parsed && typeof parsed === 'object') {
+        checksMap = { ...checksMap, ...parsed };
+        saveChecks();
+        if (map) map.data.setStyle(styleFor);
+        statusEl.textContent = 'Checkmarks backup restored.';
+        setTimeout(() => { statusEl.textContent = ''; }, 3000);
+      }
+    } catch (_) {
+      statusEl.textContent = 'Could not read backup file.';
+    }
+    fileIn.value = '';
+  };
+
+  // Menu open/close + Escape key
+  const btn = document.querySelector('#menu-btn');
+  const panel = document.querySelector('#menu-panel');
+  const close = document.querySelector('#menu-close');
+  btn.onclick = () => { panel.hidden = !panel.hidden; };
+  close.onclick = () => { panel.hidden = true; };
+  document.addEventListener('click', e => {
+    if (!panel.hidden && !panel.contains(e.target) && e.target !== btn) panel.hidden = true;
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (!panel.hidden) panel.hidden = true;
+      else if (selected) closeSheet();
+    }
+  });
+})();
+
+// ---- Service Worker & Live GPS Location ----
+if ('serviceWorker' in navigator) {
+  const hadSW = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadSW && !reloaded) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('service-worker.js').then(r => r.update()).catch(() => {});
+}
+
+(() => {
+  let marker, accuracyRing, watch, locateMsgTimer;
+  function display(p, move) {
+    const here = { lat: p.coords.latitude, lng: p.coords.longitude };
+    const accuracy = Math.max(p.coords.accuracy || 0, 1);
+    if (!marker) {
+      marker = new google.maps.Marker({
+        map,
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE, fillColor: '#1a73e8', fillOpacity: 1,
+          strokeColor: '#fff', strokeOpacity: 1, strokeWeight: 3, scale: 9,
+        },
+        title: 'Your location',
+        zIndex: 1000,
+      });
+    }
+    if (!accuracyRing) {
+      accuracyRing = new google.maps.Circle({
+        map, strokeColor: '#1a73e8', strokeOpacity: 0.5, strokeWeight: 1,
+        fillColor: '#1a73e8', fillOpacity: 0.12, clickable: false,
+      });
+    }
+    marker.setPosition(here);
+    accuracyRing.setCenter(here);
+    accuracyRing.setRadius(accuracy);
+    if (move) {
+      map.panTo(here);
+      if (map.getZoom() < 17) map.setZoom(17);
+    }
+    statusEl.textContent = '';
+    if (accuracy > 100) {
+      const msg = `Your location is accurate to about ${Math.round(accuracy)} meters.`;
+      statusEl.textContent = msg;
+      clearTimeout(locateMsgTimer);
+      locateMsgTimer = setTimeout(() => { if (statusEl.textContent === msg) statusEl.textContent = ''; }, 4000);
+    }
+  }
+  locateBtn.onclick = () => {
+    if (!navigator.geolocation) {
+      statusEl.textContent = 'Location is not available on this device.';
+      return;
+    }
+    locateBtn.disabled = true;
+    statusEl.textContent = 'Finding your location…';
+    navigator.geolocation.getCurrentPosition(
+      p => {
+        display(p, true);
+        locateBtn.disabled = false;
+        if (!watch) {
+          watch = navigator.geolocation.watchPosition(
+            p2 => display(p2, false), () => {},
+            { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+          );
+        }
+      },
+      e => {
+        locateBtn.disabled = false;
+        statusEl.textContent = e.code === 1
+          ? 'Location permission was not granted.'
+          : 'Your location could not be found. Try again where reception is stronger.';
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }
+    );
+  };
+})();
+</script>
+<script src="offline-controls.js"></script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBiSEcwh7LTk7RmFyzyNPOYMQzYswJt7FM&callback=initMap"></script>
+</body>
+</html>
